@@ -84,6 +84,17 @@ def dishes(t,n,cat):
     if t.get('shop')=='pastry' or t.get('amenity')=='ice_cream': d.add('sweets')
     if t.get('diet:vegetarian') in('yes','only') or t.get('diet:vegan') in('yes','only') or 'vegetarian' in x or 'vegan' in x: d.add('vegetarian')
     return [k for k in [*DISH,'vegetarian'] if k in d]
+# Only what is stated in OpenStreetMap; a missing diet means nobody has confirmed it.
+def diets(t,n):
+    x=(t.get('cuisine','')+' '+n).lower()
+    def has(tag,word=None):
+        v=t.get('diet:'+tag)
+        return v in('yes','only') if v else bool(word and re.search(word,x))
+    r=[]
+    if has('vegan','vegan'): r.append('vegan')
+    if r or has('vegetarian','vegetar|vegetarian'): r.append('vegetarian')
+    if has('gluten_free','gluten.?free|brez glutena'): r.append('glutenFree')
+    return r
 out=[];stats=collections.Counter();bad=collections.Counter()
 for e in els:
     t=e['tags']; n=t.get('name')
@@ -116,6 +127,8 @@ for e in els:
     yn=lambda v:{'yes':True,'only':True,'no':False}.get(v)
     p=dict(id=f"osm-{e['type'][0]}{e['id']}",name=n,category=cat,municipality=m,address=ad,latitude=lat,longitude=lon,mentions=[],mentionsSl=[])
     p['dishes']=dishes(t,n,cat)
+    d=diets(t,n)
+    if d: p['diets']=d
     menu=t.get('website:menu')
     if menu and re.fullmatch(r"https?://[!-~]+",menu): p['menu']=menu
     for f,v in(('phone',ph),('website',web),('hours',hh),('takeout',yn(t.get('takeaway'))),('delivery',yn(t.get('delivery')))):
@@ -129,4 +142,4 @@ for p in sorted(out,key=lambda p:-len(p)):
 uni.sort(key=lambda p:(p['municipality'],p['name']))
 if len(uni)<3500: sys.exit(f'Premalo lokalov ({len(uni)}), stara datoteka ostane.')
 with open(sys.argv[1],'w') as f: json.dump({'checked':stamp,'places':uni},f,ensure_ascii=False,separators=(',',':'))
-print(len(uni),'lokalov,',stamp,dict(stats),dict(collections.Counter(d for p in uni for d in p['dishes'])))
+print(len(uni),'lokalov,',stamp,dict(stats),dict(collections.Counter(d for p in uni for d in p['dishes'])),dict(collections.Counter(d for p in uni for d in p.get('diets',[]))))
